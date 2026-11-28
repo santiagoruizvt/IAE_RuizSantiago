@@ -41,6 +41,7 @@ comun.py                hace importables los módulos de tp_cifar100/ desde la r
 arquitecturas.py        mis arquitecturas (formato declarativo de modelos.py)
 explorar.py             mide arquitecturas SIN entrenar: params, MACs, pico y .espdl real
 entrenar.py             entrenamiento (receta de la cátedra + cutout, label smoothing, checkpoints, --reanudar)
+exportar.py             genera el .onnx desde un .pth (rescatar un export fallido)
 medir.py                corre tp_cifar100/evaluar.py (arregla el problema de Windows, ver abajo)
 notebooks/colab_entrenar.ipynb   entrenamiento en Colab, resultados en Drive
 resultados/             JSON de medir.py / explorar.py que van al informe (versionado)

@@ -35,6 +35,16 @@ from datos import augment, batches, cargar_splits, normalizar
 from modelos import construir, exportar_onnx
 
 
+def verificar_export() -> None:
+    """El export a ONNX es lo último del entrenamiento: si falta `onnx`, mejor enterarse ahora y no
+    después de 200 épocas (pasó en Colab con `!pip install` instalando en otro intérprete)."""
+    import importlib.util
+    faltan = [m for m in ("onnx", "onnxscript") if importlib.util.find_spec(m) is None]
+    if faltan:
+        raise SystemExit(f"Faltan {', '.join(faltan)} para exportar a ONNX. Instalar con:\n"
+                         f"    python -m pip install {' '.join(faltan)}")
+
+
 @torch.no_grad()
 def evaluar(modelo, x, y, bs=1000):
     modelo.eval()
@@ -77,6 +87,7 @@ def main():
     ap.add_argument("--reanudar", action="store_true", help="seguir desde <salidas>/checkpoint.pth")
     ap.add_argument("--lotes-por-epoca", type=int, default=0, help="cortar cada época (prueba de humo)")
     args = ap.parse_args()
+    verificar_export()
 
     nombre = args.nombre or args.arquitectura
     salidas = args.salidas or comun.CORRIDAS / nombre
@@ -163,12 +174,14 @@ def main():
                         "hist": hist, "epoca": ep, "seg": time.time() - t0}, ruta_ck)
 
     modelo = modelo.float().to(memory_format=torch.contiguous_format)
+    # Primero lo que no puede fallar (pesos y log); el export a ONNX al final. Si el export falla,
+    # el modelo no se pierde: `python exportar.py <salidas>/<nombre>.pth` lo reintenta.
     torch.save({"cfg": cfg, "state_dict": modelo.state_dict()}, salidas / f"{nombre}.pth")
-    exportar_onnx(modelo, salidas / f"{nombre}.onnx")
     (salidas / f"{nombre}.log.json").write_text(json.dumps(
         {"arquitectura": args.arquitectura, "cfg": cfg, "args": {k: str(v) for k, v in vars(args).items()},
          "parametros": n_params, "device": dev, "val_final": hist[-1]["val"], "historia": hist}, indent=2))
     ruta_ck.unlink(missing_ok=True)
+    exportar_onnx(modelo, salidas / f"{nombre}.onnx")
     print(f"[{nombre}] listo: val final {hist[-1]['val']:.4f}, {time.time() - t0:.0f}s → {salidas}")
 
 
