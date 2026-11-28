@@ -55,6 +55,11 @@ ARQUITECTURAS: dict[str, dict] = {
     # Descartada: dws 48 a 16x16 → 36 KB de pico al expandir para bajar a 8x8.
     # Descartada: dws 32x1 + ir 64 t2 x4 + ir 128 → 126,8 KB, sin margen para los pesos entrenados.
     "p_d32x2_ir64t2x5": {"stem": (16, 1), "stages": [("dws", 32, 2, 2, 1), ("ir", 64, 5, 2, 2)]},
+    # Segunda ronda. El screening mostró que la etapa a 4x4 no rinde: p_d32x2_ir64t2x4 (68 K, sin 4x4)
+    # le ganó a p_d32x1_ir64t2x4_ir96 (92 K) y a p_d32x1_ir64t2x3_ir128 (82 K). Estas gastan esos
+    # parámetros en más bloques a 8x8.
+    "p_d32x2_ir56t2x6": {"stem": (16, 1), "stages": [("dws", 32, 2, 2, 1), ("ir", 56, 6, 2, 2)]},
+    "p_d24x3_ir48t3x5": {"stem": (16, 1), "stages": [("dws", 24, 3, 2, 1), ("ir", 48, 5, 2, 3)]},
 }
 
 # Las de la cátedra también se pueden usar por nombre (resnet56, resnet20).

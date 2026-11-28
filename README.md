@@ -182,12 +182,32 @@ Candidatas (`explorar.py --espdl`; todas cumplen memoria y cómputo de Plata, fa
 
 Descartadas: depthwise separable de 48 canales a 16×16 (36 KB de pico) y una variante de 126,8 KB (sin margen).
 
+### Screening (60 épocas, sin KD, accuracy float en val)
+
+| Arquitectura | Val | `.espdl` | Score |
+|---|---:|---:|---:|
+| `p_d32x2_ir64t2x5` | **64,92 %** | 116,5 KB | 0,086 |
+| `p_d24x3_ir48t3x4_ir128` | 64,68 % | 117,3 KB | 0,082 |
+| `p_d32x2_ir64t2x4` | 63,12 % | 95,1 KB | 0,071 |
+| `p_d32x3_ir64t2x3_ir128` | 62,36 % | 112,2 KB | 0,080 |
+| `p_d32x1_ir64t2x4_ir96` | 62,12 % | 119,6 KB | 0,085 |
+| `p_d32x1_ir64t2x3_ir128` | 62,06 % | 104,7 KB | 0,073 |
+
+- Todas pasan 62 % en val con sólo 60 épocas (en Bronce, 200 épocas + KD sumaron 3–5 puntos más).
+- **La etapa a 4×4 no rinde**: `p_d32x2_ir64t2x4` (68 K params, sin 4×4) le gana a dos de 82–92 K que la tienen.
+  Lo que más suma es profundidad a 8×8.
+- Segunda ronda, sin etapa a 4×4 y con más bloques a 8×8:
+
+| Arquitectura | Params | Capas | MACs | Pico | `.espdl` | Score |
+|---|---:|---:|---:|---:|---:|---:|
+| `p_d32x2_ir56t2x6` | 82 K | 24 | 6,08 M | 24,0 KB | 117,2 KB | 0,086 |
+| `p_d24x3_ir48t3x5` | 74 K | 23 | 5,56 M | 24,0 KB | 107,5 KB | 0,079 |
+
 Pasos:
-1. **[hecho]** Barrido, candidatas medidas.
-2. **[Colab]** Screening de las 6 a 60 épocas sin KD (sección 3 de la notebook).
-3. **[PC]** `medir.py` sobre las 2 mejores del screening: en Bronce, KD casi no se trasladó a int8 en el modelo chico.
-4. **[Colab]** Las mejores a 200 épocas, con y sin KD (sección 4).
-5. Elegir por val, confirmar con `medir.py` y copiar a `entrega/plata.onnx`.
+1. **[hecho]** Barrido, candidatas medidas, screening de las 6.
+2. **[PC]** `medir.py` sobre las mejores del screening: en Bronce, KD casi no se trasladó a int8 en el modelo chico.
+3. **[Colab]** `p_d32x2_ir64t2x5` y `p_d24x3_ir48t3x4_ir128` a 200 épocas, con y sin KD; screening de la segunda ronda.
+4. Elegir por val, confirmar con `medir.py` y copiar a `entrega/plata.onnx`.
 
 ## 7. Reglas a no romper
 
