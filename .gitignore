@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+# generados por evaluar.py / entrenamiento
+tp_cifar100/datasets/
+tp_cifar100/salidas/
+*.espdl
+*.info
+# entrenamientos: viven en la PC y en Drive (MyDrive/IAE_TP/corridas), no en git.
+# Lo que va al informe se copia a resultados/ y los modelos finales a entrega/.
+corridas
+.ipynb_checkpoints/

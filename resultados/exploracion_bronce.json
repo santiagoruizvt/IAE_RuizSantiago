@@ -1,0 +1,80 @@
+[
+  {
+    "nombre": "b_res_32x2_64x1",
+    "parametros": 97156,
+    "macs": 12507392,
+    "pico_activaciones_bytes": 32768,
+    "pico_en": "Conv /features/features.1/c1/c1.0/Conv",
+    "capas": 10,
+    "pesos_bytes": 115344,
+    "niveles_sin_acc": [
+      "Bronce"
+    ],
+    "score": 0.10907774439687698
+  },
+  {
+    "nombre": "b_res_32x3_64x1",
+    "parametros": 115588,
+    "macs": 17225984,
+    "pico_activaciones_bytes": 32768,
+    "pico_en": "Conv /features/features.1/c1/c1.0/Conv",
+    "capas": 12,
+    "pesos_bytes": 137616,
+    "niveles_sin_acc": [
+      "Bronce"
+    ],
+    "score": 0.13929862417107064
+  },
+  {
+    "nombre": "b_res_s12_40x2_64x1",
+    "parametros": 117404,
+    "macs": 16623872,
+    "pico_activaciones_bytes": 32768,
+    "pico_en": "Conv /features/features.1/c1/c1.0/Conv",
+    "capas": 10,
+    "pesos_bytes": 135840,
+    "niveles_sin_acc": [
+      "Bronce"
+    ],
+    "score": 0.13599080333048258
+  },
+  {
+    "nombre": "b_dws16_res_32x3_64x1",
+    "parametros": 115988,
+    "macs": 17635584,
+    "pico_activaciones_bytes": 32768,
+    "pico_en": "Conv /features/features.1/f/f.0/f.0.0/Conv",
+    "capas": 14,
+    "pesos_bytes": 140384,
+    "niveles_sin_acc": [
+      "Bronce"
+    ],
+    "score": 0.1423514257502867
+  },
+  {
+    "nombre": "b_mix_32x2_ir64x2_ir96x1",
+    "parametros": 112132,
+    "macs": 12867968,
+    "pico_activaciones_bytes": 32768,
+    "pico_en": "Conv /features/features.1/c1/c1.0/Conv",
+    "capas": 16,
+    "pesos_bytes": 139952,
+    "niveles_sin_acc": [
+      "Bronce"
+    ],
+    "score": 0.12317296766869744
+  },
+  {
+    "nombre": "b_mix_32x3_ir64x3",
+    "parametros": 121220,
+    "macs": 18157824,
+    "pico_activaciones_bytes": 32768,
+    "pico_en": "Conv /features/features.1/c1/c1.0/Conv",
+    "capas": 18,
+    "pesos_bytes": 153136,
+    "niveles_sin_acc": [
+      "Bronce"
+    ],
+    "score": 0.15098915815318364
+  }
+]
