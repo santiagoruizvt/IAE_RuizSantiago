@@ -1,0 +1,16 @@
+{
+  "modelo": "scr_b_mix_32x3_ir64x3.onnx",
+  "parametros": 122212,
+  "macs": 18157824,
+  "pico_activaciones_bytes": 32768,
+  "pico_en": "Conv /features/features.1/c1/c1.0/Conv",
+  "pesos_bytes": 155136,
+  "acc_int8": 0.6543,
+  "acc_float": 0.66,
+  "niveles": [
+    "Bronce"
+  ],
+  "nivel": "Bronce",
+  "compite": true,
+  "score": 0.15201821882660096
+}

@@ -104,14 +104,57 @@ así que no hay lugar para muchos bloques de 64 canales.
 
 Pasos:
 1. **[hecho]** Entorno, baseline reproducido, herramientas, candidatas medidas.
-2. **[Colab]** Screening: las 6 candidatas a 60 épocas sin KD → ordenar por val (sección 3 de la notebook).
-3. **[Colab]** Las 1–2 mejores a 200 épocas, sin KD y con KD del baseline (sección 4).
-4. **[PC]** `medir.py` sobre esos `.onnx` → accuracy int8 oficial. Si cae > 1–2 puntos respecto de la float: ReLU6/QAT.
-5. Si nada llega a 63 %: probar cutout, ajustar KD (T, alpha), más épocas, o rediseñar.
-6. Copiar el ganador a `entrega/bronce.onnx` y su resultado a `resultados/`.
+2. **[hecho]** Screening: las 6 candidatas a 60 épocas sin KD, ordenadas por val.
+3. **[hecho]** Las 2 mejores a 200 épocas, sin KD y con KD del baseline.
+4. **[hecho]** `medir.py` sobre esos `.onnx` → accuracy int8 oficial.
+5. **[hecho]** Ganador copiado a `entrega/bronce.onnx`.
 
-Riesgo principal: no sabemos todavía si ~115 K parámetros alcanzan para 63 % int8. Como referencia, ResNet-20
-(277 K) da ~68–69 % en CIFAR-100. La cátedra dice que su modelo de referencia de Bronce queda "unos puntos" arriba de 63 %.
+### Screening (60 épocas, sin KD, accuracy float en val)
+
+| Arquitectura | Val |
+|---|---:|
+| `b_mix_32x3_ir64x3` | **66,50 %** |
+| `b_mix_32x2_ir64x2_ir96x1` | 64,88 % |
+| `b_dws16_res_32x3_64x1` | 61,86 % |
+| `b_res_32x3_64x1` | 61,38 % |
+| `b_res_s12_40x2_64x1` | 60,68 % |
+| `b_res_32x2_64x1` | 59,74 % |
+
+Las dos con inverted residual (MobileNetV2) a 8×8 ganan por 3–5 puntos con parámetros parecidos:
+a igual presupuesto de pesos, rinden más que los bloques residuales comunes.
+
+### Resultados oficiales (`medir.py`, int8 simulado en CPU sobre test)
+
+| Corrida | Épocas | KD | Val (float) | `.espdl` | MACs | Pico | Acc float | **Acc int8** | Score |
+|---|---:|:-:|---:|---:|---:|---:|---:|---:|---:|
+| `scr_b_mix_32x3_ir64x3` | 60 | no | 66,50 % | 151,5 KB | 18,2 M | 32,0 KB | 66,00 % | 65,43 % | 0,1520 |
+| `b_mix_32x3_ir64x3_e200` | 200 | no | 67,92 % | 150,8 KB | 18,2 M | 32,0 KB | 67,02 % | 65,84 % | 0,1517 |
+| **`b_mix_32x3_ir64x3_e200_kd`** | 200 | sí | **69,84 %** | 150,8 KB | 18,2 M | 32,0 KB | 69,16 % | **67,99 %** | 0,1517 |
+| `scr_b_mix_32x2_ir64x2_ir96x1` | 60 | no | 64,88 % | 137,9 KB | 12,9 M | 32,0 KB | 64,40 % | 63,35 % | 0,1238 |
+| `b_mix_32x2_ir64x2_ir96x1_e200` | 200 | no | 67,30 % | 137,2 KB | 12,9 M | 32,0 KB | 66,24 % | 65,69 % | 0,1235 |
+| `b_mix_32x2_ir64x2_ir96x1_e200_kd` | 200 | sí | 69,28 % | 137,9 KB | 12,9 M | 32,0 KB | 68,27 % | 66,08 % | 0,1238 |
+
+Todas cumplen Bronce. JSON de cada evaluación en [resultados/](resultados/) y logs de entrenamiento en
+[resultados/entrenamiento/](resultados/entrenamiento/).
+
+Observaciones:
+- 200 épocas en vez de 60 suman 1,5–3 puntos; KD desde el baseline (T=4, alpha=0,9) suma ~2 puntos más en val.
+- La cuantización int8 cuesta 0,5–2,2 puntos: por ahora no hace falta ReLU6/QAT.
+  En el modelo chico con KD la caída es la mayor (2,2): la ganancia de KD se achica en int8 (+0,4 en vez de +2).
+- El `.espdl` con pesos entrenados pesa 0,5–1,5 KB más que lo que estima `explorar.py` con pesos aleatorios:
+  dejar ~3 KB de margen al diseñar.
+
+### Modelo entregado: `entrega/bronce.onnx`
+
+`b_mix_32x3_ir64x3_e200_kd`, elegido por **accuracy en val** (el test sólo confirma que cumple la fila):
+150,8 KB, 18,2 M MACs, 32,0 KB de pico, **67,99 % int8**, score 0,1517.
+
+```powershell
+# Reproducir (en Colab con GPU, ~23 min en una T4):
+python entrenar.py b_mix_32x3_ir64x3 --nombre b_mix_32x3_ir64x3_e200_kd --epocas 200 --teacher tp_cifar100/baseline_resnet56.pth --T 4 --alpha 0.9 --seed 0
+# Medir (en la PC):
+uv run python medir.py entrega/bronce.onnx
+```
 
 ## 7. Reglas a no romper
 
