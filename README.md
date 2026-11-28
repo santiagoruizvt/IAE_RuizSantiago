@@ -156,6 +156,39 @@ python entrenar.py b_mix_32x3_ir64x3 --nombre b_mix_32x3_ir64x3_e200_kd --epocas
 uv run python medir.py entrega/bronce.onnx
 ```
 
+## 6b. Plata: estado y plan
+
+Límites: ≤ 128 KB, ≤ 24 KB de pico, ≤ 8 M MACs, ≥ 62 % int8 (≥ 63 % para que además cumpla Bronce y compita,
+con un score mucho menor que el del modelo de Bronce).
+
+De Bronce a Plata:
+- La etapa residual a 16×16 del Bronce se lleva ~12 de sus 18 M MACs → se reemplaza por **depthwise separable**
+  (0,34 M MACs por bloque de 32 canales a 16×16).
+- Un barrido de ~1000 configuraciones (sólo MACs y pico, segundos) mostró que **lo que limita son los pesos**:
+  las factibles con más capacidad tienen ~85–92 K parámetros y usan sólo ~5 M de los 8 M MACs.
+- El overhead real del `.espdl` en estas redes es ~1,4 KB por capa (no 1,8): hay algo más de margen.
+- A 8×8 con 64 canales el pico permite expansión 2 como mucho (con 3 serían 28 KB); con 48 canales, expansión 3.
+
+Candidatas (`explorar.py --espdl`; todas cumplen memoria y cómputo de Plata, falta la accuracy):
+
+| Arquitectura | Idea | Params | Capas | MACs | Pico | `.espdl` | Score |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `p_d32x1_ir64t2x4_ir96` | la de más parámetros | 92 K | 19 | 5,55 M | 24,0 KB | 119,6 KB | 0,085 |
+| `p_d32x2_ir64t2x5` | más profundidad a 8×8, sin 4×4 | 86 K | 21 | 6,27 M | 24,0 KB | 116,5 KB | 0,086 |
+| `p_d24x3_ir48t3x4_ir128` | 8×8 más angosta con expansión 3 | 85 K | 23 | 5,11 M | 24,0 KB | 117,3 KB | 0,082 |
+| `p_d32x3_ir64t2x3_ir128` | más profundidad a 16×16 | 84 K | 20 | 5,17 M | 24,0 KB | 112,2 KB | 0,080 |
+| `p_d32x1_ir64t2x3_ir128` | menos capas (16) | 82 K | 16 | 4,50 M | 24,0 KB | 104,7 KB | 0,073 |
+| `p_d32x2_ir64t2x4` | la más chica | 68 K | 18 | 5,14 M | 24,0 KB | 95,1 KB | 0,071 |
+
+Descartadas: depthwise separable de 48 canales a 16×16 (36 KB de pico) y una variante de 126,8 KB (sin margen).
+
+Pasos:
+1. **[hecho]** Barrido, candidatas medidas.
+2. **[Colab]** Screening de las 6 a 60 épocas sin KD (sección 3 de la notebook).
+3. **[PC]** `medir.py` sobre las 2 mejores del screening: en Bronce, KD casi no se trasladó a int8 en el modelo chico.
+4. **[Colab]** Las mejores a 200 épocas, con y sin KD (sección 4).
+5. Elegir por val, confirmar con `medir.py` y copiar a `entrega/plata.onnx`.
+
 ## 7. Reglas a no romper
 
 1. El **test no se usa** para entrenar ni elegir modelos: sólo `val` (lo respetan `entrenar.py` y el screening).

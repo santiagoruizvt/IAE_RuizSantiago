@@ -37,6 +37,24 @@ ARQUITECTURAS: dict[str, dict] = {
     "b_mix_32x2_ir64x2_ir96x1": {"stem": (16, 1), "stages": [
         ("basic", 32, 2, 2, 1), ("ir", 64, 2, 2, 3), ("ir", 96, 1, 2, 3)]},
     "b_mix_32x3_ir64x3": {"stem": (16, 1), "stages": [("basic", 32, 3, 2, 1), ("ir", 64, 3, 2, 3)]},
+
+    # Plata (<=128 KB, <=24 KB pico, <=8 M MACs). Salen de un barrido de ~1000 configuraciones:
+    # lo que limita son los pesos (~85-92 K params como mucho), no los MACs (~5 M). Todas usan
+    # stem 16 a 32x32 → depthwise separable con stride 2 a 16x16 (la residual de Bronce a 16x16
+    # costaba ~12 M MACs) → inverted residual a 8x8 → (opcional) un inverted residual a 4x4.
+    # A 8x8 con 64 canales el pico permite expansión 2 como mucho (con 3 serían 28 KB).
+    "p_d32x1_ir64t2x4_ir96": {"stem": (16, 1), "stages": [
+        ("dws", 32, 1, 2, 1), ("ir", 64, 4, 2, 2), ("ir", 96, 1, 2, 2)]},
+    "p_d32x3_ir64t2x3_ir128": {"stem": (16, 1), "stages": [
+        ("dws", 32, 3, 2, 1), ("ir", 64, 3, 2, 2), ("ir", 128, 1, 2, 2)]},
+    "p_d24x3_ir48t3x4_ir128": {"stem": (16, 1), "stages": [
+        ("dws", 24, 3, 2, 1), ("ir", 48, 4, 2, 3), ("ir", 128, 1, 2, 2)]},
+    "p_d32x1_ir64t2x3_ir128": {"stem": (16, 1), "stages": [
+        ("dws", 32, 1, 2, 1), ("ir", 64, 3, 2, 2), ("ir", 128, 1, 2, 2)]},
+    "p_d32x2_ir64t2x4": {"stem": (16, 1), "stages": [("dws", 32, 2, 2, 1), ("ir", 64, 4, 2, 2)]},
+    # Descartada: dws 48 a 16x16 → 36 KB de pico al expandir para bajar a 8x8.
+    # Descartada: dws 32x1 + ir 64 t2 x4 + ir 128 → 126,8 KB, sin margen para los pesos entrenados.
+    "p_d32x2_ir64t2x5": {"stem": (16, 1), "stages": [("dws", 32, 2, 2, 1), ("ir", 64, 5, 2, 2)]},
 }
 
 # Las de la cátedra también se pueden usar por nombre (resnet56, resnet20).
