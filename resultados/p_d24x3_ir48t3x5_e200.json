@@ -1,0 +1,14 @@
+{
+  "modelo": "p_d24x3_ir48t3x5_e200.onnx",
+  "parametros": 75444,
+  "macs": 5563584,
+  "pico_activaciones_bytes": 24576,
+  "pico_en": "Conv /features/features.4/f/f.0/f.0.0/Conv",
+  "pesos_bytes": 111376,
+  "acc_int8": 0.6001,
+  "acc_float": 0.621,
+  "niveles": [],
+  "nivel": null,
+  "compite": false,
+  "score": 0.07942730385877317
+}

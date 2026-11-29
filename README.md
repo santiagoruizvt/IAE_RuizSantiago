@@ -85,6 +85,22 @@ En Colab: abrir `notebooks/colab_entrenar.ipynb` desde GitHub (Archivo → Abrir
 `santiagoruizvt/IAE_RuizSantiago`), elegir GPU T4 y correr las celdas en orden.
 **Colab clona el repo desde GitHub: hay que hacer push de los cambios antes de usarlo.**
 
+### Knowledge distillation (KD)
+
+Las corridas marcadas "con KD" (sufijo `_kd`) se entrenan con *knowledge distillation* (Hinton et al., 2015):
+la red chica (alumno) aprende de las etiquetas y también de las predicciones del ResNet-56 de la cátedra
+(maestro, `tp_cifar100/baseline_resnet56.pth`, 72 % de accuracy).
+
+- Con etiquetas solas, el alumno sólo sabe que la imagen es "manzana" y no otra clase. Las salidas del maestro
+  dicen además *cuánto* se parece a las otras clases (por ejemplo: 70 % manzana, 15 % pera, 5 % naranja...).
+  Esa información, que las etiquetas no tienen, se llama *dark knowledge*.
+- La temperatura `T = 4` divide los logits antes del softmax, así esas probabilidades chicas quedan visibles.
+- La loss es `alpha · KL(maestro_T ‖ alumno_T) · T² + (1 − alpha) · CE(alumno, etiqueta)`, con `alpha = 0,9`.
+- El maestro sólo se usa durante el entrenamiento. El modelo entregado es únicamente el alumno: ni pesos ni
+  MACs del maestro llegan al ESP32. Tampoco rompe las reglas: el maestro es el baseline entregado por la cátedra
+  y se entrenó con los mismos datos, sin datos externos.
+- En la práctica, KD funciona como regularizador: en Plata, sin KD, 200 épocas sobreajustan (ver 6b).
+
 ## 6. Bronce: estado y plan
 
 Candidatas medidas con `explorar.py --espdl` (todas cumplen memoria y cómputo; falta la accuracy):
@@ -281,12 +297,57 @@ Evaluación oficial (`medir.py`):
   llegaría a ~64,5 %: cumpliría Plata y Bronce y competiría con score ~0,080. Por eso se entrena a 200 épocas
   con KD.
 
+### Entrenamientos largos (200 épocas): resultados oficiales
+
+| Corrida | Val (float) | `.espdl` | MACs | Pico | Acc float (test) | **Acc int8** | Caída int8 | Score | Nivel |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `p_d32x2_ir64t2x5_e200_kd` | **67,12 %** | 117,8 KB | 6,27 M | 24,0 KB | 66,99 % | **65,25 %** | −1,74 | 0,0870 | Bronce, Plata |
+| `p_d24x3_ir48t3x5_e200_kd` | 66,84 % | 108,8 KB | 5,56 M | 24,0 KB | 66,59 % | **64,30 %** | −2,29 | **0,0794** | Bronce, Plata |
+| `p_d32x2_ir64t2x5_e200` | 65,26 % | 117,8 KB | 6,27 M | 24,0 KB | 64,24 % | 62,64 % | −1,60 | 0,0870 | Plata |
+| `p_d24x3_ir48t3x5_e200` | 62,16 % | 108,8 KB | 5,56 M | 24,0 KB | 62,10 % | 60,01 % | −2,09 | 0,0794 | ninguno |
+
+- **Las dos con KD cumplen Plata y también Bronce**, así que compiten, con un score de casi la mitad del modelo de
+  Bronce (0,1517).
+- **Acá KD es decisivo**: suma 1,9 y 4,7 puntos en val. Sin KD, 200 épocas rinden igual o *peor* que el screening de
+  60 (`p_d24x3_ir48t3x5`: 64,66 % → 62,16 %). La loss de entrenamiento baja mucho más que la de val: estos modelos
+  chicos sobreajustan con la receta larga, y el KD actúa como regularizador (en Bronce, 200 épocas sin KD sí
+  mejoraban el screening).
+- **Con 200 épocas la caída int8 es mayor** que en el screening (−1,6 a −2,3 contra −0,7 a −1,2). La de expansión 3
+  sigue perdiendo más.
+- Entre las dos que cumplen, la diferencia en val (0,28 puntos) es chica, y la de score es de 0,0076 a favor de
+  `p_d24x3_ir48t3x5_e200_kd`.
+
+### Modelo entregado: `entrega/plata.onnx`
+
+`p_d24x3_ir48t3x5_e200_kd`: 108,8 KB, 5,56 M MACs, 24,0 KB de pico, **64,30 % int8**, score **0,0794**.
+Cumple Plata y Bronce, así que también compite.
+
+Por qué esta y no la de mejor val (`p_d32x2_ir64t2x5_e200_kd`, 67,12 % contra 66,84 %):
+- Lo que se compite es el score, y éste depende sólo de pesos y MACs, no del test: es 9 % menor (0,0794 contra
+  0,0870), con 9 KB menos de pesos y 0,7 M MACs menos.
+- En val la diferencia es de 0,28 puntos, del orden del ruido de una sola semilla.
+- El test sólo se usó para confirmar que las dos cumplen la fila de Plata y la de Bronce, no para ordenarlas.
+  La elegida queda 1,3 puntos arriba del 63 % (la otra, 2,25).
+
+Arquitectura: stem de 16 canales a 32×32 → 3 depthwise separable de 24 canales a 16×16 (la primera con stride 2)
+→ 5 inverted residual de 48 canales con expansión 3 a 8×8 (el primero con stride 2) → GAP → `Linear` 48→100.
+77 K parámetros, de los cuales el 90 % está en la etapa a 8×8. El diagrama está en `RELEASE_NOTES.md`.
+
+```powershell
+# Reproducir (en Colab con GPU, ~23 min en una T4):
+python entrenar.py p_d24x3_ir48t3x5 --nombre p_d24x3_ir48t3x5_e200_kd --epocas 200 --teacher tp_cifar100/baseline_resnet56.pth --T 4 --alpha 0.9 --seed 0
+# Medir (en la PC):
+uv run python medir.py entrega/plata.onnx
+```
+
 Pasos:
 1. **[hecho]** Barrido, candidatas medidas, screening de las 6.
 2. **[PC]** `medir.py` sobre las mejores del screening: en Bronce, KD casi no se trasladó a int8 en el modelo chico.
-3. **[Colab]** `p_d32x2_ir64t2x5` y `p_d24x3_ir48t3x4_ir128` a 200 épocas, con y sin KD; **[hecho]** screening de la segunda ronda.
-4. **[hecho]** `medir.py` sobre `scr_p_d24x3_ir48t3x5` (61,93 % int8). **[Colab]** Entrenarla a 200 épocas con KD.
-5. Elegir por val, confirmar con `medir.py` y copiar a `entrega/plata.onnx`.
+3. **[hecho]** Screening de la segunda ronda.
+4. **[hecho]** `medir.py` sobre `scr_p_d24x3_ir48t3x5` (61,93 % int8).
+5. **[hecho]** `p_d32x2_ir64t2x5` y `p_d24x3_ir48t3x5` a 200 épocas, con y sin KD, medidas con `medir.py`.
+6. **[hecho]** Elegir (por score entre las que cumplen, con val casi empatada), confirmar con `medir.py` y copiar
+   a `entrega/plata.onnx`.
 
 ## 7. Reglas a no romper
 

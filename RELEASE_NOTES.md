@@ -1,5 +1,50 @@
 # Release Notes
 
+## Nivel Plata
+
+- Se agrega `entrega/plata.onnx`: arquitectura `p_d24x3_ir48t3x5` (depthwise separable a 16×16 + inverted residual a 8×8) entrenada 200 épocas con KD desde el baseline. Según `evaluar.py`: 108,8 KB, 5,56 M MACs, 24,0 KB de pico y 64,30 % de accuracy int8. Cumple Plata y también Bronce, así que compite con score **0,0794** (el modelo de Bronce tiene 0,1517).
+
+  ```mermaid
+  flowchart TB
+      IN["Entrada · 3×32×32"] --> STEM["Stem · Conv 3×3, 3→16<br/>16×32×32 · 0,5 K params"]
+      STEM --> D1
+
+      subgraph E1["Etapa 1 · depthwise separable · 24 canales a 16×16 · 2,4 K params"]
+          direction TB
+          D1["Bloque 1 · stride 2<br/>DW 3×3 16 /2 → 1×1 16→24"]
+          D2["Bloque 2<br/>DW 3×3 24 → 1×1 24→24"]
+          D3["Bloque 3<br/>igual al bloque 2"]
+          D1 --> D2 --> D3
+      end
+
+      subgraph E2["Etapa 2 · inverted residual (MobileNetV2, expansión 3) · 48 canales a 8×8 · 69,4 K params"]
+          direction TB
+          I1["Bloque 4 · stride 2, sin atajo<br/>1×1 24→72 → DW 3×3 72 /2 → 1×1 72→48<br/>⚠ pico de activaciones: 24,0 KB"]
+          I2["Bloque 5<br/>1×1 48→144 → DW 3×3 144 → 1×1 144→48<br/>atajo: identidad"]
+          I3["Bloques 6, 7 y 8<br/>iguales al bloque 5"]
+          I1 --> I2 --> I3
+      end
+
+      D3 --> I1
+      I3 --> GAP["Global Average Pooling · 48"]
+      GAP --> FC["Linear 48→100 · 4,9 K params"]
+      FC --> OUT["100 logits"]
+  ```
+
+  Cada convolución va seguida de BatchNorm y ReLU, salvo la última 1×1 de cada inverted residual, que es lineal (no tiene ReLU). Los bloques depthwise separable no tienen atajo. `DW` = depthwise (una conv 3×3 por canal) y `/2` = stride 2. El pico ocurre en la primera conv del bloque 4, la expansión 1×1 a 16×16: están vivos a la vez la entrada (24×16×16 = 6 KB) y la salida expandida (72×16×16 = 18 KB).
+- Diferencias con Bronce:
+  - La etapa residual a 16×16 se reemplaza por depthwise separable: baja de 18,2 a 5,6 M MACs.
+  - La etapa a 8×8 queda más angosta (48 canales) y más profunda (5 bloques).
+- Cómo se llegó, documentado en la sección 6b del README:
+  - Un barrido de ~1000 configuraciones mostró que en Plata lo que limita son los pesos, no los MACs.
+  - El primer screening (6 candidatas) mostró que la etapa a 4×4 no rinde: cuesta más parámetros que un bloque a 8×8 y resta accuracy.
+  - La segunda ronda (2 candidatas) cambió esa etapa por más profundidad a 8×8: misma accuracy con ~10 KB menos. Angostar a 56 canales para agregar un 6.º bloque no funcionó.
+  - Las dos mejores se entrenaron 200 épocas, con y sin KD, y las dos con KD cumplen Plata y Bronce. Se eligió la de menor score: la diferencia en val es de sólo 0,28 puntos.
+  - Sin KD, 200 épocas sobreajustan estos modelos chicos y no superan al screening de 60; con KD suman 2–5 puntos.
+- Se agregan a `arquitecturas.py` las candidatas de Plata, y a `resultados/` las evaluaciones oficiales y los logs de entrenamiento del screening y de las corridas de 200 épocas.
+- La notebook de Colab queda configurada para el screening de Plata.
+- El README explica qué es knowledge distillation (KD) y cómo se usa.
+
 ## Nivel Bronce
 
 - Se agrega `entrega/bronce.onnx`: arquitectura `b_mix_32x3_ir64x3` (residual a 16×16 + inverted residual a 8×8) entrenada 200 épocas con KD desde el baseline. Según `evaluar.py`: 150,8 KB, 18,2 M MACs, 32,0 KB de pico y 67,99 % de accuracy int8 (score 0,1517).

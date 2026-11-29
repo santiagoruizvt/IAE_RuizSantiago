@@ -1,0 +1,17 @@
+{
+  "modelo": "p_d32x2_ir64t2x5_e200_kd.onnx",
+  "parametros": 87364,
+  "macs": 6265088,
+  "pico_activaciones_bytes": 24576,
+  "pico_en": "Conv /features/features.3/f/f.0/f.0.0/Conv",
+  "pesos_bytes": 120672,
+  "acc_int8": 0.6525,
+  "acc_float": 0.6699,
+  "niveles": [
+    "Bronce",
+    "Plata"
+  ],
+  "nivel": "Plata",
+  "compite": true,
+  "score": 0.086999578337034
+}
