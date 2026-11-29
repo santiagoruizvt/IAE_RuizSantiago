@@ -1,0 +1,17 @@
+{
+  "modelo": "p_d24x3_ir48t3x5_e200_kd.onnx",
+  "parametros": 75444,
+  "macs": 5563584,
+  "pico_activaciones_bytes": 24576,
+  "pico_en": "Conv /features/features.4/f/f.0/f.0.0/Conv",
+  "pesos_bytes": 111392,
+  "acc_int8": 0.643,
+  "acc_float": 0.6659,
+  "niveles": [
+    "Bronce",
+    "Plata"
+  ],
+  "nivel": "Plata",
+  "compite": true,
+  "score": 0.0794355363441605
+}

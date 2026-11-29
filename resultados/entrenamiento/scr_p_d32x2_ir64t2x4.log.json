@@ -1,0 +1,85 @@
+{
+  "arquitectura": "p_d32x2_ir64t2x4",
+  "cfg": {
+    "stem": [
+      16,
+      1
+    ],
+    "stages": [
+      [
+        "dws",
+        32,
+        2,
+        2,
+        1
+      ],
+      [
+        "ir",
+        64,
+        4,
+        2,
+        2
+      ]
+    ]
+  },
+  "args": {
+    "arquitectura": "p_d32x2_ir64t2x4",
+    "nombre": "scr_p_d32x2_ir64t2x4",
+    "salidas": "None",
+    "epocas": "60",
+    "lr": "0.1",
+    "wd": "0.0005",
+    "bs": "128",
+    "cutout": "0",
+    "label_smoothing": "0.0",
+    "teacher": "None",
+    "alpha": "0.9",
+    "T": "4.0",
+    "seed": "0",
+    "eval_cada": "10",
+    "checkpoint_cada": "10",
+    "reanudar": "True",
+    "lotes_por_epoca": "0"
+  },
+  "parametros": 70788,
+  "device": "cuda",
+  "val_final": 0.6312,
+  "historia": [
+    {
+      "epoca": 10,
+      "val": 0.3812,
+      "loss": 2.1579,
+      "seg": 48
+    },
+    {
+      "epoca": 20,
+      "val": 0.4432,
+      "loss": 1.855,
+      "seg": 85
+    },
+    {
+      "epoca": 30,
+      "val": 0.4886,
+      "loss": 1.5617,
+      "seg": 122
+    },
+    {
+      "epoca": 40,
+      "val": 0.5332,
+      "loss": 1.6382,
+      "seg": 159
+    },
+    {
+      "epoca": 50,
+      "val": 0.5834,
+      "loss": 1.1239,
+      "seg": 196
+    },
+    {
+      "epoca": 60,
+      "val": 0.6312,
+      "loss": 0.9149,
+      "seg": 233
+    }
+  ]
+}

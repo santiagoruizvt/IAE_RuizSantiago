@@ -1,0 +1,114 @@
+[
+  {
+    "nombre": "p_d32x1_ir64t2x4_ir96",
+    "parametros": 92084,
+    "macs": 5549440,
+    "pico_activaciones_bytes": 24576,
+    "pico_en": "Conv /features/features.2/f/f.0/f.0.0/Conv",
+    "capas": 19,
+    "pesos_bytes": 122464,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata"
+    ],
+    "score": 0.08507617927357486
+  },
+  {
+    "nombre": "p_d32x3_ir64t2x3_ir128",
+    "parametros": 84372,
+    "macs": 5167616,
+    "pico_activaciones_bytes": 24576,
+    "pico_en": "Conv /features/features.4/f/f.0/f.0.0/Conv",
+    "capas": 20,
+    "pesos_bytes": 114848,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata"
+    ],
+    "score": 0.07963937281223397
+  },
+  {
+    "nombre": "p_d24x3_ir48t3x4_ir128",
+    "parametros": 84924,
+    "macs": 5109248,
+    "pico_activaciones_bytes": 24576,
+    "pico_en": "Conv /features/features.4/f/f.0/f.0.0/Conv",
+    "capas": 23,
+    "pesos_bytes": 120160,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata"
+    ],
+    "score": 0.08214048508180341
+  },
+  {
+    "nombre": "p_d32x1_ir64t2x3_ir128",
+    "parametros": 81748,
+    "macs": 4495872,
+    "pico_activaciones_bytes": 24576,
+    "pico_en": "Conv /features/features.2/f/f.0/f.0.0/Conv",
+    "capas": 16,
+    "pesos_bytes": 107200,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata"
+    ],
+    "score": 0.07303337096126758
+  },
+  {
+    "nombre": "p_d32x2_ir64t2x4",
+    "parametros": 68468,
+    "macs": 5142784,
+    "pico_activaciones_bytes": 24576,
+    "pico_en": "Conv /features/features.3/f/f.0/f.0.0/Conv",
+    "capas": 18,
+    "pesos_bytes": 97344,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata"
+    ],
+    "score": 0.07053430103854884
+  },
+  {
+    "nombre": "p_d32x2_ir64t2x5",
+    "parametros": 86004,
+    "macs": 6265088,
+    "pico_activaciones_bytes": 24576,
+    "pico_en": "Conv /features/features.3/f/f.0/f.0.0/Conv",
+    "capas": 21,
+    "pesos_bytes": 119344,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata"
+    ],
+    "score": 0.08631628204988492
+  },
+  {
+    "nombre": "p_d32x2_ir56t2x6",
+    "parametros": 82348,
+    "macs": 6078944,
+    "pico_activaciones_bytes": 24576,
+    "pico_en": "Conv /features/features.3/f/f.0/f.0.0/Conv",
+    "capas": 24,
+    "pesos_bytes": 120064,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata"
+    ],
+    "score": 0.08594662989160265
+  },
+  {
+    "nombre": "p_d24x3_ir48t3x5",
+    "parametros": 74060,
+    "macs": 5563584,
+    "pico_activaciones_bytes": 24576,
+    "pico_en": "Conv /features/features.4/f/f.0/f.0.0/Conv",
+    "capas": 23,
+    "pesos_bytes": 110048,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata"
+    ],
+    "score": 0.07874400757162409
+  }
+]
