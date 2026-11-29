@@ -193,21 +193,100 @@ Descartadas: depthwise separable de 48 canales a 16×16 (36 KB de pico) y una va
 | `p_d32x1_ir64t2x4_ir96` | 62,12 % | 119,6 KB | 0,085 |
 | `p_d32x1_ir64t2x3_ir128` | 62,06 % | 104,7 KB | 0,073 |
 
-- Todas pasan 62 % en val con sólo 60 épocas (en Bronce, 200 épocas + KD sumaron 3–5 puntos más).
-- **La etapa a 4×4 no rinde**: `p_d32x2_ir64t2x4` (68 K params, sin 4×4) le gana a dos de 82–92 K que la tienen.
-  Lo que más suma es profundidad a 8×8.
-- Segunda ronda, sin etapa a 4×4 y con más bloques a 8×8:
+Evaluación oficial (`medir.py`) de las tres más interesantes del screening, antes de los entrenamientos largos:
 
-| Arquitectura | Params | Capas | MACs | Pico | `.espdl` | Score |
-|---|---:|---:|---:|---:|---:|---:|
-| `p_d32x2_ir56t2x6` | 82 K | 24 | 6,08 M | 24,0 KB | 117,2 KB | 0,086 |
-| `p_d24x3_ir48t3x5` | 74 K | 23 | 5,56 M | 24,0 KB | 107,5 KB | 0,079 |
+| Arquitectura | Val (float) | `.espdl` | MACs | Pico | Acc float (test) | **Acc int8** | Caída int8 | Nivel |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `scr_p_d32x2_ir64t2x5` | 64,92 % | 117,8 KB | 6,27 M | 24,0 KB | 63,45 % | **62,78 %** | −0,67 | **Plata** |
+| `scr_p_d24x3_ir48t3x4_ir128` | 64,68 % | 118,6 KB | 5,11 M | 24,0 KB | 63,13 % | 61,49 % | −1,64 | ninguno |
+| `scr_p_d32x2_ir64t2x4` | 63,12 % | 95,7 KB | 5,14 M | 24,0 KB | 62,51 % | 61,85 % | −0,66 | ninguno |
+
+- Con sólo 60 épocas y sin KD, `p_d32x2_ir64t2x5` **ya cumple Plata**. Ninguna llega a 63 % int8, así que todavía
+  no compiten: eso queda para los entrenamientos largos.
+- **Val sobreestima al test en ~0,6–1,5 puntos** en float (en Bronce pasó lo mismo): para estimar si un modelo llega
+  al mínimo, descontar eso más la caída de int8.
+- **La de expansión 3 pierde más en int8** (−1,64 contra −0,67 de las de expansión 2). Hay que vigilarlo en
+  `p_d24x3_ir48t3x5` (segunda ronda), que también usa expansión 3.
+
+Todas pasan 62 % en val con sólo 60 épocas (en Bronce, 200 épocas + KD sumaron 3–5 puntos más), así que
+el nivel parece alcanzable con cualquiera. Pero el ranking no sigue a la cantidad de parámetros: la tercera
+(`p_d32x2_ir64t2x4`, 71 K) le gana a tres que tienen entre 84 y 95 K. Eso motivó mirar **en qué parte de la red
+rinde cada parámetro**.
+
+### Por qué una segunda ronda: dónde rinden los parámetros
+
+Costo de cada pieza (parámetros entrenables, con BatchNorm; cada capa suma además ~1,4 KB al `.espdl`):
+
+| Pieza | Params | Capas |
+|---|---:|---:|
+| Un bloque inverted residual a 8×8 (64 canales, expansión 2) | 18,2 K | 3 |
+| La etapa a 4×4 con 96 canales (bloque + `Linear` más ancho: 64→96 entradas) | 25,5 K | 3 |
+| La etapa a 4×4 con 128 canales (bloque + `Linear` 64→128 entradas) | 32,9 K | 3 |
+| Una depthwise separable a 16×16 (32 canales) | 1,4 K | 2 |
+
+Pares de candidatas del screening que difieren en una sola pieza (o casi):
+
+| De → a | Qué cambia | Δ params | Δ val |
+|---|---|---:|---:|
+| `p_d32x2_ir64t2x4` → `p_d32x2_ir64t2x5` | + 1 bloque a 8×8 | +18,2 K | **+1,80** |
+| `p_d32x2_ir64t2x4` → `p_d32x1_ir64t2x4_ir96` | + etapa 4×4 (96), − 1 depthwise a 16×16 | +24,1 K | **−1,00** |
+| `p_d32x1_ir64t2x3_ir128` → `p_d32x3_ir64t2x3_ir128` | + 2 depthwise a 16×16 | +2,9 K | +0,30 |
+
+Lectura:
+- **Profundidad a 8×8 sí rinde**: un bloque más suma 1,8 puntos.
+- **La etapa a 4×4 no rinde**: cuesta más parámetros que un bloque a 8×8 (también agranda el `Linear` final) y
+  el modelo que la tiene queda 1 punto abajo. Lo que le sacamos en ese par (una depthwise a 16×16) no alcanza
+  para explicarlo: según la tercera fila, dos depthwise valen sólo 0,3 puntos.
+- A 4×4 el mapa tiene 16 posiciones: es poca información espacial para que una etapa entera aporte, y
+  entonces el ancho extra termina siendo sobre todo costo en el clasificador.
+
+Salvedad: es un screening de 60 épocas con una sola semilla. Diferencias de 0,3 puntos pueden ser ruido; las
+de 1–2 puntos, y el hecho de que las tres comparaciones apunten al mismo lado, son más confiables.
+
+**Segunda ronda**: sacar la etapa a 4×4 y gastar ese presupuesto en más bloques a 8×8. Con 64 canales, 6 bloques
+no entran en 128 KB (5 ya pesan 116,5 KB), así que se prueba angostar para ganar profundidad:
+
+| Arquitectura | Idea | Params | Capas | MACs | Pico | `.espdl` | Score |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `p_d32x2_ir56t2x6` | 6 bloques a 8×8 de 56 canales | 82 K | 24 | 6,08 M | 24,0 KB | 117,2 KB | 0,086 |
+| `p_d24x3_ir48t3x5` | la 2.ª del screening con su etapa 4×4 cambiada por un 5.º bloque a 8×8 | 74 K | 23 | 5,56 M | 24,0 KB | 107,5 KB | 0,079 |
+
+En paralelo, las dos mejores de la primera ronda (`p_d32x2_ir64t2x5` y `p_d24x3_ir48t3x4_ir128`) se entrenan a
+200 épocas, con y sin KD, para no frenar el nivel esperando la segunda ronda.
+
+Resultado de la segunda ronda (60 épocas, sin KD, val float), junto a su referencia de la primera:
+
+| Arquitectura | Val | `.espdl` | Score | Comparar con | Δ `.espdl` | Δ val |
+|---|---:|---:|---:|---|---:|---:|
+| `p_d24x3_ir48t3x5` | 64,66 % | 107,5 KB | 0,079 | `p_d24x3_ir48t3x4_ir128` (64,68 %) | −9,8 KB | −0,02 |
+| `p_d32x2_ir56t2x6` | 64,14 % | 117,2 KB | 0,086 | `p_d32x2_ir64t2x5` (64,92 %) | +0,7 KB | −0,78 |
+
+- **Se confirma que la etapa a 4×4 no rinde**: cambiarla por un bloque más a 8×8 da la misma accuracy con
+  ~10 KB menos de pesos (score 0,079 contra 0,082).
+- **El ancho a 8×8 también importa**: con 56 canales y 6 bloques se pierden 0,8 puntos frente a 64 canales y
+  5 bloques, con el mismo peso. Pasar de 64 a 56 canales le quita capacidad a cada bloque, y el bloque extra no
+  alcanza a compensarlo. `p_d32x2_ir64t2x5` sigue siendo la mejor en val.
+- `p_d24x3_ir48t3x5` usa expansión 3, y su hermana de la primera ronda perdió 1,64 puntos en int8. Antes de
+  entrenarla a 200 épocas conviene medirla con `medir.py`: el score más bajo sólo sirve si llega a 63 % en int8.
+
+Evaluación oficial (`medir.py`):
+
+| Arquitectura | Val (float) | `.espdl` | MACs | Pico | Acc float (test) | **Acc int8** | Caída int8 | Score | Nivel |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `scr_p_d24x3_ir48t3x5` | 64,66 % | 109,4 KB | 5,56 M | 24,0 KB | 63,13 % | **61,93 %** | −1,20 | 0,0798 | ninguno |
+
+- Cae 1,20 puntos al cuantizar: menos que su hermana con etapa a 4×4 (−1,64), pero más que las de expansión 2
+  (~−0,67). Queda a 0,85 puntos de `scr_p_d32x2_ir64t2x5` en int8, con un score 0,007 menor.
+- En Bronce, pasar de 60 épocas sin KD a 200 con KD sumó 2,6–2,7 puntos en int8. Con una ganancia parecida
+  llegaría a ~64,5 %: cumpliría Plata y Bronce y competiría con score ~0,080. Por eso se entrena a 200 épocas
+  con KD.
 
 Pasos:
 1. **[hecho]** Barrido, candidatas medidas, screening de las 6.
 2. **[PC]** `medir.py` sobre las mejores del screening: en Bronce, KD casi no se trasladó a int8 en el modelo chico.
-3. **[Colab]** `p_d32x2_ir64t2x5` y `p_d24x3_ir48t3x4_ir128` a 200 épocas, con y sin KD; screening de la segunda ronda.
-4. Elegir por val, confirmar con `medir.py` y copiar a `entrega/plata.onnx`.
+3. **[Colab]** `p_d32x2_ir64t2x5` y `p_d24x3_ir48t3x4_ir128` a 200 épocas, con y sin KD; **[hecho]** screening de la segunda ronda.
+4. **[hecho]** `medir.py` sobre `scr_p_d24x3_ir48t3x5` (61,93 % int8). **[Colab]** Entrenarla a 200 épocas con KD.
+5. Elegir por val, confirmar con `medir.py` y copiar a `entrega/plata.onnx`.
 
 ## 7. Reglas a no romper
 

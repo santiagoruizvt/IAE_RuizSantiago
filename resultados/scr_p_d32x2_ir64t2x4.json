@@ -1,0 +1,14 @@
+{
+  "modelo": "scr_p_d32x2_ir64t2x4.onnx",
+  "parametros": 69508,
+  "macs": 5142784,
+  "pico_activaciones_bytes": 24576,
+  "pico_en": "Conv /features/features.3/f/f.0/f.0.0/Conv",
+  "pesos_bytes": 98000,
+  "acc_int8": 0.6185,
+  "acc_float": 0.6251,
+  "niveles": [],
+  "nivel": null,
+  "compite": false,
+  "score": 0.07087183293942971
+}

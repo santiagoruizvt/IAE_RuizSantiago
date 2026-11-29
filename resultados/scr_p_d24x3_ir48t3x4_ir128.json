@@ -1,0 +1,14 @@
+{
+  "modelo": "scr_p_d24x3_ir48t3x4_ir128.onnx",
+  "parametros": 86068,
+  "macs": 5109248,
+  "pico_activaciones_bytes": 24576,
+  "pico_en": "Conv /features/features.4/f/f.0/f.0.0/Conv",
+  "pesos_bytes": 121488,
+  "acc_int8": 0.6149,
+  "acc_float": 0.6313,
+  "niveles": [],
+  "nivel": null,
+  "compite": false,
+  "score": 0.08282378136895252
+}
