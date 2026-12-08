@@ -1,0 +1,92 @@
+[
+  {
+    "nombre": "o_s16_d32_ir72t1x5",
+    "parametros": 34428,
+    "macs": 1944608,
+    "pico_activaciones_bytes": 13824,
+    "pico_en": "Conv /features/features.3/f/f.1/f.1.0/Conv",
+    "capas": 14,
+    "pesos_bytes": 57472,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata",
+      "Oro"
+    ],
+    "score": 0.03730290592447046
+  },
+  {
+    "nombre": "o_s24_d16x2_ir48t2x3",
+    "parametros": 29260,
+    "macs": 1964736,
+    "pico_activaciones_bytes": 15360,
+    "pico_en": "Conv /features/features.4/f/f.1/f.1.0/Conv",
+    "capas": 15,
+    "pesos_bytes": 51328,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata",
+      "Oro"
+    ],
+    "score": 0.03422166105377413
+  },
+  {
+    "nombre": "o_s16_ir72t3_ir128",
+    "parametros": 48492,
+    "macs": 1548032,
+    "pico_activaciones_bytes": 16384,
+    "pico_en": "Conv /features/features.1/f/f.0/f.0.0/Conv",
+    "capas": 8,
+    "pesos_bytes": 61152,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata",
+      "Oro"
+    ],
+    "score": 0.037619579762143474
+  },
+  {
+    "nombre": "o_s32_ir56t1x3_ir128",
+    "parametros": 45068,
+    "macs": 1479936,
+    "pico_activaciones_bytes": 11264,
+    "pico_en": "Conv /features/features.0/features.0.0/Conv",
+    "capas": 11,
+    "pesos_bytes": 62592,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata",
+      "Oro"
+    ],
+    "score": 0.038089751754805855
+  },
+  {
+    "nombre": "o_s16_ir40t2x3_ir96",
+    "parametros": 38316,
+    "macs": 1602176,
+    "pico_activaciones_bytes": 12800,
+    "pico_en": "Conv /features/features.2/f/f.1/f.1.0/Conv",
+    "capas": 14,
+    "pesos_bytes": 60240,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata",
+      "Oro"
+    ],
+    "score": 0.03736560622626779
+  },
+  {
+    "nombre": "o_s16_ir72t1x4_ir128t1",
+    "parametros": 42204,
+    "macs": 1483904,
+    "pico_activaciones_bytes": 13824,
+    "pico_en": "Conv /features/features.2/f/f.1/f.1.0/Conv",
+    "capas": 12,
+    "pesos_bytes": 61664,
+    "niveles_sin_acc": [
+      "Bronce",
+      "Plata",
+      "Oro"
+    ],
+    "score": 0.03762804448666004
+  }
+]

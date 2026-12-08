@@ -14,6 +14,8 @@ Reglas de bolsillo para el presupuesto (ver README.md):
     Un "ir" tiene vivos entrada + expandido + depthwise → a 8x8, C + 2·C·t <= 512 para 32 KB.
   - Los parámetros son la restricción más dura de Bronce: ~1 byte/peso + overhead por capa en el .espdl.
 
+Prefijos: b_ = Bronce, p_ = Plata, o_ = Oro.
+
 Medir siempre con:  uv run python explorar.py <nombre> [--espdl]
 """
 
@@ -60,6 +62,22 @@ ARQUITECTURAS: dict[str, dict] = {
     # parámetros en más bloques a 8x8.
     "p_d32x2_ir56t2x6": {"stem": (16, 1), "stages": [("dws", 32, 2, 2, 1), ("ir", 56, 6, 2, 2)]},
     "p_d24x3_ir48t3x5": {"stem": (16, 1), "stages": [("dws", 24, 3, 2, 1), ("ir", 48, 5, 2, 3)]},
+
+    # Oro (<=64 KB, <=16 KB pico, <=2 M MACs). Salen de un barrido de ~80.000 configuraciones (12.400
+    # factibles). El stem baja directo a 16x16 (stride 2): a 32x32 el pico deja <=13 canales y se lleva
+    # MACs. Sin etapa a 4x4 limitan los MACs (~2 M con sólo 29-34 K params, sobran pesos); con una etapa
+    # a 4x4 (4 veces menos MACs por bloque que a 8x8) se llega a 43-48 K params. En Plata la 4x4 no
+    # rindió, pero acá es la única forma de gastar el presupuesto de pesos: se prueban las dos familias.
+    # --- Sin 4x4: profundidad a 8x8 -------------------------------------------------------------------
+    "o_s16_d32_ir72t1x5": {"stem": (16, 2), "stages": [("dws", 32, 1, 1, 1), ("ir", 72, 5, 2, 1)]},
+    "o_s24_d16x2_ir48t2x3": {"stem": (24, 2), "stages": [("dws", 16, 2, 1, 1), ("ir", 48, 3, 2, 2)]},
+    # --- Con 4x4: más parámetros ---------------------------------------------------------------------
+    "o_s16_ir72t3_ir128": {"stem": (16, 2), "stages": [("ir", 72, 1, 2, 3), ("ir", 128, 1, 2, 2)]},
+    "o_s32_ir56t1x3_ir128": {"stem": (32, 2), "stages": [("ir", 56, 3, 2, 1), ("ir", 128, 1, 2, 2)]},
+    "o_s16_ir40t2x3_ir96": {"stem": (16, 2), "stages": [("ir", 40, 3, 2, 2), ("ir", 96, 1, 2, 2)]},
+    "o_s16_ir72t1x4_ir128t1": {"stem": (16, 2), "stages": [("ir", 72, 4, 2, 1), ("ir", 128, 1, 2, 1)]},
+    # Descartadas por pesos (con los pesos entrenados el .espdl crece 1,3-1,9 KB y el límite es 64,0 KB):
+    #   stem16 + ir 48 t2 x3 + ir 128 t1 (62,6 KB) y stem32 + ir 72 t1 x4 + ir 128 t1 (62,1 KB).
 }
 
 # Las de la cátedra también se pueden usar por nombre (resnet56, resnet20).
