@@ -1,5 +1,44 @@
 # Release Notes
 
+## Nivel Oro
+
+- Se agrega `entrega/oro.onnx`: arquitectura `o_s16_d32_ir72t1x5` (stem con stride 2 + depthwise separable a 16×16 + inverted residual sin expansión a 8×8) entrenada 200 épocas con KD desde el baseline. Según `evaluar.py`: 57,4 KB, 1,94 M MACs, 13,5 KB de pico y 54,81 % de accuracy int8. Cumple Oro.
+
+  ```mermaid
+  flowchart TB
+      IN["Entrada · 3×32×32"] --> STEM["Stem · Conv 3×3 3→16 /2<br/>16×16×16 · 0,5 K params"]
+      STEM --> D1
+
+      subgraph E1["Etapa 1 · depthwise separable · 32 canales a 16×16 · 0,8 K params"]
+          D1["Bloque 1<br/>DW 3×3 16 → 1×1 16→32"]
+      end
+
+      subgraph E2["Etapa 2 · inverted residual sin expansión · 72 canales a 8×8 · 27,3 K params"]
+          direction TB
+          I1["Bloque 2 · stride 2, sin atajo<br/>DW 3×3 32 /2 → 1×1 32→72"]
+          I2["Bloque 3<br/>DW 3×3 72 → 1×1 72→72<br/>atajo: identidad<br/>⚠ pico de activaciones: 13,5 KB"]
+          I3["Bloques 4, 5 y 6<br/>iguales al bloque 3"]
+          I1 --> I2 --> I3
+      end
+
+      D1 --> I1
+      I3 --> GAP["Global Average Pooling · 72"]
+      GAP --> FC["Linear 72→100 · 7,3 K params"]
+      FC --> OUT["100 logits"]
+  ```
+
+  Cada convolución va seguida de BatchNorm y ReLU, salvo la 1×1 final de cada inverted residual, que es lineal. "Sin expansión" (`t1`) significa que el bloque no tiene la 1×1 que ensancha: es depthwise 3×3 + proyección 1×1, con atajo. `DW` = depthwise (una conv 3×3 por canal) y `/2` = stride 2. El pico ocurre en la proyección 1×1 del bloque 3: están vivos a la vez la entrada que espera para el atajo, la salida de la depthwise y la de la proyección (72×8×8 = 4,5 KB cada una).
+- Diferencias con Plata:
+  - El stem baja directo a 16×16 (stride 2): a 32×32 el pico de 16 KB deja como mucho 13 canales.
+  - La etapa a 8×8 usa bloques sin expansión: con 2 M MACs, más bloques baratos rinden más que pocos con expansión.
+- Cómo se llegó, documentado en la sección 6c del README:
+  - Un barrido de ~80.000 configuraciones mostró dos familias: sin etapa a 4×4 limitan los MACs (29–34 K params); con etapa a 4×4 limitan los pesos (43–48 K params).
+  - El screening de 6 candidatas mostró que la etapa a 4×4 tampoco rinde en Oro: las dos mejores no la tienen, y la val sigue a la profundidad más que a los parámetros.
+  - Las dos mejores se entrenaron 200 épocas, con y sin KD; las 4 corridas cumplen Oro. Se eligió la de mejor val.
+  - A diferencia de Plata, ni el entrenamiento largo ni KD aportan mucho: con ~35 K parámetros el modelo está limitado por capacidad, no por sobreajuste.
+- Se agregan a `arquitecturas.py` las candidatas de Oro, y a `resultados/` la exploración, las evaluaciones oficiales y los logs de entrenamiento.
+- La notebook de Colab queda configurada para el screening de Oro.
+
 ## Nivel Plata
 
 - Se agrega `entrega/plata.onnx`: arquitectura `p_d24x3_ir48t3x5` (depthwise separable a 16×16 + inverted residual a 8×8) entrenada 200 épocas con KD desde el baseline. Según `evaluar.py`: 108,8 KB, 5,56 M MACs, 24,0 KB de pico y 64,30 % de accuracy int8. Cumple Plata y también Bronce, así que compite con score **0,0794** (el modelo de Bronce tiene 0,1517).

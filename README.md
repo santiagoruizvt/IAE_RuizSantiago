@@ -349,6 +349,119 @@ Pasos:
 6. **[hecho]** Elegir (por score entre las que cumplen, con val casi empatada), confirmar con `medir.py` y copiar
    a `entrega/plata.onnx`.
 
+## 6c. Oro: estado y plan
+
+Límites: ≤ 64 KB (65.536 bytes), ≤ 16 KB de pico, ≤ 2 M MACs, ≥ 52 % int8. Para competir haría falta además
+≥ 63 % int8 (fila de Bronce), lo que con 64 KB no se espera: el objetivo es cumplir Oro.
+
+De Plata a Oro:
+- **El stem baja directo a 16×16 (stride 2).** A 32×32 el pico deja como mucho 13 canales (entrada 3 KB +
+  salida ≤ 13 KB), y sólo el stem ya se lleva 0,2–0,4 M MACs de los 2 M.
+- **El overhead por capa pesa mucho más.** Cada Conv/Gemm suma ~1,4–1,8 KB al `.espdl`: 14 capas son ~22 KB, un
+  tercio del presupuesto. Conviene tener pocas capas.
+- **Con los pesos entrenados, el `.espdl` crece 1,3–1,9 KB** respecto de lo que mide `explorar.py` (medido en
+  Plata). Por eso ninguna candidata supera los ~61 KB.
+
+Barrido de ~80.000 configuraciones (sólo pesos estimados, MACs y pico): 12.400 cumplen Oro. Muestra dos familias:
+
+| Familia | Qué limita | Params posibles | MACs |
+|---|---|---:|---:|
+| Sin etapa a 4×4 (todo a 8×8) | los **MACs**: un bloque a 8×8 es caro | 29–34 K (sobran ~10 KB de pesos) | 1,9–2,0 M |
+| Con etapa a 4×4 | los **pesos** | 43–48 K | 1,4–1,8 M |
+
+Un bloque a 4×4 cuesta 4 veces menos MACs que el mismo bloque a 8×8. En Plata la etapa a 4×4 no rindió, porque
+competía por pesos con un bloque a 8×8. En Oro es la única forma de gastar los pesos que los MACs dejan sin usar,
+así que se prueban las dos familias.
+
+Candidatas (`explorar.py --espdl`; todas cumplen memoria y cómputo de Oro, falta la accuracy):
+
+| Arquitectura | Idea | Params | Capas | MACs | Pico | `.espdl` |
+|---|---|---:|---:|---:|---:|---:|
+| `o_s16_d32_ir72t1x5` | sin 4×4, 5 bloques a 8×8 sin expansión | 34 K | 14 | 1,94 M | 13,5 KB | 56,1 KB |
+| `o_s24_d16x2_ir48t2x3` | sin 4×4, 3 bloques a 8×8 con expansión 2 | 29 K | 15 | 1,96 M | 15,0 KB | 50,1 KB |
+| `o_s16_ir72t3_ir128` | la de más parámetros y menos capas (8) | 48 K | 8 | 1,55 M | 16,0 KB | 59,7 KB |
+| `o_s32_ir56t1x3_ir128` | 3 bloques a 8×8 sin expansión + 4×4 | 45 K | 11 | 1,48 M | 11,0 KB | 61,1 KB |
+| `o_s16_ir40t2x3_ir96` | 3 bloques a 8×8 con expansión 2 + 4×4 | 38 K | 14 | 1,60 M | 12,5 KB | 58,8 KB |
+| `o_s16_ir72t1x4_ir128t1` | 4 bloques a 8×8 sin expansión + 4×4 | 42 K | 12 | 1,48 M | 13,5 KB | 60,2 KB |
+
+`t1` = inverted residual sin expansión: depthwise 3×3 y proyección 1×1, con atajo. Es más barata que expansión 2,
+pero tiene menos capacidad por bloque.
+
+Descartadas por pesos: dos variantes de 62,1 y 62,6 KB que, con los pesos entrenados, podían pasar los 64 KB.
+
+### Screening (60 épocas, sin KD, accuracy float en val)
+
+| Arquitectura | Familia | Val | Params | Capas | Bloques a 8×8 | `.espdl` |
+|---|---|---:|---:|---:|---:|---:|
+| `o_s16_d32_ir72t1x5` | sin 4×4 | **56,10 %** | 34 K | 14 | 5 | 56,1 KB |
+| `o_s24_d16x2_ir48t2x3` | sin 4×4 | 54,78 % | 29 K | 15 | 3 | 50,1 KB |
+| `o_s16_ir40t2x3_ir96` | con 4×4 | 54,48 % | 38 K | 14 | 3 | 58,8 KB |
+| `o_s32_ir56t1x3_ir128` | con 4×4 | 53,52 % | 45 K | 11 | 3 | 61,1 KB |
+| `o_s16_ir72t1x4_ir128t1` | con 4×4 | 52,28 % | 42 K | 12 | 4 | 60,2 KB |
+| `o_s16_ir72t3_ir128` | con 4×4 | 45,90 % | 48 K | 8 | 1 | 59,7 KB |
+
+- **La etapa a 4×4 tampoco rinde en Oro.** Las dos mejores son las que no la tienen, aunque tienen menos
+  parámetros (29–34 K contra 38–48 K). Los pesos que la 4×4 permite usar no se traducen en accuracy.
+- **Lo que más pesa es la profundidad.** La que tiene más parámetros y menos capas (`o_s16_ir72t3_ir128`, 48 K,
+  8 capas, un solo bloque a 8×8) es por lejos la peor: 10 puntos debajo de la mejor. En general la val sigue a la
+  cantidad de capas más que a la de parámetros.
+- **Bloques sin expansión (`t1`), pero muchos, le ganan a pocos con expansión 2**: la mejor tiene 5 bloques a 8×8
+  con `t1` y le gana por 1,3 puntos a la de 3 bloques con `t2`, con MACs casi iguales.
+- Es la misma conclusión que en Plata, ahora con otra restricción dominante: **profundidad a 8×8 antes que ancho
+  o etapas a 4×4**.
+- Margen sobre el 52 %: la mejor tiene 56,10 % en val. Descontando ~1 punto de val a test y la caída int8, todavía
+  falta confirmar con `medir.py`. En Bronce y Plata, 200 épocas con KD sumaron 2–5 puntos.
+
+No se hizo una segunda ronda: en Oro sólo hay que pasar el 52 % (con 64 KB no se llega al 63 % para competir), y
+las dos mejores ya tenían margen. Pasaron directo a 200 épocas, con y sin KD.
+
+### Resultados oficiales (`medir.py`, int8 simulado en CPU sobre test)
+
+| Corrida | Épocas | KD | Val (float) | `.espdl` | MACs | Pico | Acc float (test) | **Acc int8** | Caída int8 | Nivel |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `o_s16_d32_ir72t1x5_e200_kd` | 200 | sí | **58,40 %** | 57,4 KB | 1,94 M | 13,5 KB | 57,08 % | **54,81 %** | −2,27 | Oro |
+| `o_s16_d32_ir72t1x5_e200` | 200 | no | 56,74 % | 56,8 KB | 1,94 M | 13,5 KB | 57,09 % | 54,43 % | −2,66 | Oro |
+| `o_s24_d16x2_ir48t2x3_e200` | 200 | no | 56,34 % | 51,4 KB | 1,96 M | 15,0 KB | 56,26 % | 54,57 % | −1,69 | Oro |
+| `o_s24_d16x2_ir48t2x3_e200_kd` | 200 | sí | 55,56 % | 51,4 KB | 1,96 M | 15,0 KB | 55,28 % | 53,07 % | −2,21 | Oro |
+| `scr_o_s16_d32_ir72t1x5` | 60 | no | 56,10 % | 57,4 KB | 1,94 M | 13,5 KB | 55,52 % | 54,02 % | −1,50 | Oro |
+| `scr_o_s24_d16x2_ir48t2x3` | 60 | no | 54,78 % | 51,4 KB | 1,96 M | 15,0 KB | 54,55 % | 53,26 % | −1,29 | Oro |
+
+- **Las 6 cumplen Oro**, incluso los screenings de 60 épocas sin KD.
+- **Entrenar más largo rinde poco**: de 60 a 200 épocas se ganan 0,7–1,7 puntos en test float (en Bronce y Plata,
+  con KD, más de 3). Con 30–35 K parámetros el modelo está limitado por capacidad: la loss de entrenamiento queda
+  alta (~1,3–1,4 sin KD, contra ~0,7–0,9 en Plata) y no aparece el sobreajuste que había en Plata.
+- **KD casi no aporta, y en la red más chica resta**: +1,66 puntos en val para `o_s16_d32_ir72t1x5` (y nada en test
+  float), −0,78 para `o_s24_d16x2_ir48t2x3`. En Plata KD servía como regularizador contra el sobreajuste; acá el
+  problema es la falta de capacidad, y un alumno tan chico no puede imitar bien al maestro.
+- **La caída int8 crece con el entrenamiento largo**, como en Plata: −1,3 a −1,5 en los screenings, −1,7 a −2,7 a
+  200 épocas.
+- **La val oscila mucho durante el entrenamiento** (30–45 % hasta la época ~130) y se estabiliza recién cuando
+  baja el learning rate: sólo tiene sentido comparar la val final.
+
+### Modelo entregado: `entrega/oro.onnx`
+
+`o_s16_d32_ir72t1x5_e200_kd`, elegido por **accuracy en val** (58,40 %, la mejor), con el test sólo como
+confirmación: 57,4 KB, 1,94 M MACs, 13,5 KB de pico, **54,81 % int8**, 2,8 puntos por encima del mínimo de Oro.
+Score 0,0380, aunque no compite porque no cumple la fila de Bronce.
+
+Arquitectura: stem de 16 canales con stride 2 (directo a 16×16) → 1 depthwise separable de 32 canales a 16×16 →
+5 inverted residual de 72 canales sin expansión a 8×8 (el primero con stride 2) → GAP → `Linear` 72→100.
+36 K parámetros: 76 % en la etapa a 8×8 y 20 % en el `Linear`. El diagrama está en `RELEASE_NOTES.md`.
+
+```powershell
+# Reproducir (en Colab con GPU, ~22 min en una T4):
+python entrenar.py o_s16_d32_ir72t1x5 --nombre o_s16_d32_ir72t1x5_e200_kd --epocas 200 --teacher tp_cifar100/baseline_resnet56.pth --T 4 --alpha 0.9 --seed 0
+# Medir (en la PC):
+uv run python medir.py entrega/oro.onnx
+```
+
+Pasos:
+1. **[hecho]** Barrido y candidatas medidas con el `.espdl` real (`resultados/exploracion_oro.json`).
+2. **[hecho]** Screening de las 6 a 60 épocas, sin KD.
+3. **[hecho]** Las 2 mejores a 200 épocas, con y sin KD.
+4. **[hecho]** `medir.py` sobre los screenings y las corridas largas.
+5. **[hecho]** Elegir por val, confirmar con `medir.py` y copiar a `entrega/oro.onnx`.
+
 ## 7. Reglas a no romper
 
 1. El **test no se usa** para entrenar ni elegir modelos: sólo `val` (lo respetan `entrenar.py` y el screening).
