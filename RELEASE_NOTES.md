@@ -1,5 +1,13 @@
 # Release Notes
 
+## Informe final y entrega
+
+- `README.md` pasa de guía de trabajo a informe final: resumen con los tres modelos entregados y sus métricas de `evaluar.py`, el modelo que compite (`plata.onnx`, score 0,0794), conclusiones (qué funcionó, qué no y qué no se probó) y cómo reproducir todo. Se sacan las listas de pasos y los textos en futuro.
+- Se agrega `graficos.py`, que genera desde los JSON de `resultados/` los dos gráficos incluidos en el informe:
+  - `resultados/graficos/pareto.png`: accuracy int8 contra score de las 20 corridas evaluadas y el baseline, con la frontera de Pareto y los mínimos de cada nivel. Los tres modelos entregados están sobre la frontera.
+  - `resultados/graficos/restricciones.png`: qué porcentaje de cada límite (pesos, pico, MACs) usa cada modelo entregado. Muestra que la restricción dominante es el pico en Bronce y Plata y los MACs en Oro.
+- Se agrega la presentación de la defensa: `entrega/Ruiz Santiago TP Final IA Embebida.pdf`.
+
 ## Nivel Oro
 
 - Se agrega `entrega/oro.onnx`: arquitectura `o_s16_d32_ir72t1x5` (stem con stride 2 + depthwise separable a 16×16 + inverted residual sin expansión a 8×8) entrenada 200 épocas con KD desde el baseline. Según `evaluar.py`: 57,4 KB, 1,94 M MACs, 13,5 KB de pico y 54,81 % de accuracy int8. Cumple Oro.
