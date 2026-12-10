@@ -1,9 +1,65 @@
-# TP final IA Embebida: guía de trabajo
+# TP final IA Embebida: compresión de ResNet-56 para ESP32-S3
 
-Trabajo individual. Un modelo por nivel, empezando por **Bronce**
-Entrenamiento en **Google Colab**; medición oficial en la PC.
+**Santiago Ruiz** · Inteligencia Artificial Embebida · CEIA, FIUBA · trabajo individual.
 
-El enunciado completo está en [tp_cifar100/ENUNCIADO.md](tp_cifar100/ENUNCIADO.md).
+El enunciado completo está en [tp_cifar100/ENUNCIADO.md](tp_cifar100/ENUNCIADO.md) y la presentación de la defensa en
+[entrega/Ruiz Santiago TP Final IA Embebida.pdf](entrega/Ruiz%20Santiago%20TP%20Final%20IA%20Embebida.pdf).
+
+## Resumen
+
+Se entregan los tres niveles. Todos los números salen de `tp_cifar100/evaluar.py` (int8 con esp-ppq, sobre test):
+
+| Entrega | Arquitectura | Pesos `.espdl` | Pico | MACs | Acc float | **Acc int8** | Score | Cumple |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| [entrega/bronce.onnx](entrega/bronce.onnx) | `b_mix_32x3_ir64x3` + KD | 150,8 KB | 32,0 KB | 18,2 M | 69,16 % | **67,99 %** | 0,1517 | Bronce |
+| [entrega/plata.onnx](entrega/plata.onnx) | `p_d24x3_ir48t3x5` + KD | 108,8 KB | 24,0 KB | 5,56 M | 66,59 % | **64,30 %** | **0,0794** | Bronce, Plata (compite) |
+| [entrega/oro.onnx](entrega/oro.onnx) | `o_s16_d32_ir72t1x5` + KD | 57,4 KB | 13,5 KB | 1,94 M | 57,08 % | **54,81 %** | 0,0380 | Oro |
+| *Baseline* | *ResNet-56* | *949,0 KB* | *48,0 KB* | *125,8 M* | *72,06 %* | *71,83 %* | *1* | — |
+
+Para la competencia se presenta **`plata.onnx`**: cumple también la fila de Bronce y tiene el menor score entre los
+modelos que la cumplen (0,0794, 8,7 veces menos pesos y 22,6 veces menos MACs que el baseline, con 7,5 puntos menos
+de accuracy int8).
+
+### Frontera de Pareto
+
+![Accuracy int8 contra score de las 20 corridas evaluadas y el baseline](resultados/graficos/pareto.png)
+
+Cada punto es una corrida evaluada con `evaluar.py` (los JSON están en [resultados/](resultados/)). Los huecos son
+screenings de 60 épocas sin KD; los llenos, entrenamientos de 200 épocas. Los tres modelos entregados están sobre la
+frontera: ninguna otra corrida tiene a la vez más accuracy y menor score que ellos.
+
+### Qué limita a cada modelo
+
+![Porcentaje de cada límite del nivel que usa cada modelo entregado](resultados/graficos/restricciones.png)
+
+La restricción que manda cambia con el nivel: en Bronce y Plata el **pico de activaciones** queda en el límite exacto
+(decide cuántos canales entran a cada resolución) y los **pesos** deciden cuántos bloques caben; en Oro lo que manda
+son los **MACs** (97 %).
+
+### Conclusiones
+
+Qué funcionó:
+- **Bajar la resolución temprano.** Ningún bloque residual de 16 canales entra a 32×32 en 32 KB de pico: todas las
+  redes pasan a 16×16 en el stem o en el primer bloque, y la mayor parte de la capacidad está a 8×8.
+- **Bloques baratos en cada resolución**: depthwise separable a 16×16 (pocos MACs) e inverted residual
+  (MobileNetV2) a 8×8. En Bronce le ganaron por 3–5 puntos a los bloques residuales comunes con parámetros parecidos.
+- **Profundidad a 8×8 antes que ancho o etapas a 4×4.** Se repitió en los tres niveles: un bloque más a 8×8 sumó
+  1,8 puntos en Plata, y en Oro 5 bloques sin expansión le ganaron a 3 con expansión 2. La etapa a 4×4 cuesta pesos
+  (y agranda el `Linear` final) sin aportar accuracy.
+- **Medir antes de entrenar.** `explorar.py` mide pesos (con el `.espdl` real), MACs y pico en segundos, sin
+  entrenar. Con eso se barrieron miles de configuraciones y sólo se entrenaron candidatas que ya cumplían.
+- **Knowledge distillation desde el baseline** (T = 4, alpha = 0,9) cuando el modelo sobreajusta: +2 puntos en Bronce y
+  +1,9 a +4,7 en Plata (en val).
+
+Qué no funcionó, o no hizo falta:
+- **KD en Oro**: con ~35 K parámetros el modelo está limitado por capacidad, no sobreajusta, y KD aportó poco o restó.
+- **Entrenar más largo en modelos muy chicos**: en Oro, 200 épocas sumaron sólo 0,7–1,7 puntos sobre 60.
+- **Expansión 3 en inverted residual**: pierde más al cuantizar (−2,3 puntos contra −1,7 con expansión 2, ambas a 200 épocas con KD).
+  Igual se eligió en Plata, porque con el score más bajo seguía 1,3 puntos arriba del 63 %.
+- **Angostar para ganar profundidad** (56 canales × 6 bloques en vez de 64 × 5): 0,8 puntos menos con el mismo peso.
+- **Pruning no estructurado**: no reduce nada, porque el `.espdl` guarda los ceros. No se usó.
+- **No se probó QAT ni ReLU6**: la caída int8 (0,5–2,7 puntos) dejó a los tres modelos con margen sobre el mínimo.
+  Con más tiempo sería lo primero a probar para Plata, junto con varias semillas por candidata.
 
 ## 1. El problema en una línea
 
@@ -44,18 +100,19 @@ entrenar.py             entrenamiento (receta de la cátedra + cutout, label smo
 exportar.py             genera el .onnx desde un .pth (rescatar un export fallido)
 medir.py                corre tp_cifar100/evaluar.py (arregla el problema de Windows, ver abajo)
 notebooks/colab_entrenar.ipynb   entrenamiento en Colab, resultados en Drive
-resultados/             JSON de medir.py / explorar.py que van al informe (versionado)
-entrega/                bronce.onnx, plata.onnx, oro.onnx (cuando existan)
+resultados/             JSON de medir.py / explorar.py, logs de entrenamiento y gráficos del informe
+graficos.py             genera resultados/graficos/*.png a partir de los JSON
+entrega/                bronce.onnx, plata.onnx, oro.onnx (+ .pth) y la presentación en PDF
 corridas/               salidas de entrenamiento (NO versionado; en la PC y en Drive)
 referencia/             ejemplos de clase (sólo lectura)
-README.md               será el informe final
+README.md               este informe
 ```
 
-## 4. Entorno local (ya instalado)
+## 4. Entorno local
 
 ```powershell
 cd E:\UBA\5B2026\IAE\IAE_RuizSantiago       # SIEMPRE correr desde la raíz
-uv sync --system-certs                         # ya hecho; Python 3.11 fijado en .python-version
+uv sync --system-certs                         # Python 3.11 fijado en .python-version
 uv run python medir.py tp_cifar100/baseline_resnet56.onnx --rapido
 ```
 
@@ -99,11 +156,11 @@ la red chica (alumno) aprende de las etiquetas y también de las predicciones de
 - El maestro sólo se usa durante el entrenamiento. El modelo entregado es únicamente el alumno: ni pesos ni
   MACs del maestro llegan al ESP32. Tampoco rompe las reglas: el maestro es el baseline entregado por la cátedra
   y se entrenó con los mismos datos, sin datos externos.
-- En la práctica, KD funciona como regularizador: en Plata, sin KD, 200 épocas sobreajustan (ver 6b).
+- En la práctica, KD funciona como regularizador: en Plata, sin KD, 200 épocas sobreajustan (ver sección 7).
 
-## 6. Bronce: estado y plan
+## 6. Bronce
 
-Candidatas medidas con `explorar.py --espdl` (todas cumplen memoria y cómputo; falta la accuracy):
+Candidatas medidas con `explorar.py --espdl` antes de entrenar (todas cumplen memoria y cómputo de Bronce):
 
 | Arquitectura | Idea | Params | Capas | MACs | Pico | `.espdl` | Score |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -117,13 +174,6 @@ Candidatas medidas con `explorar.py --espdl` (todas cumplen memoria y cómputo; 
 Por qué así: con 32 KB de pico no entra ningún bloque residual a 32×32 con 16 canales (48 KB), así que se baja a 16×16
 después del stem. A 16×16 el máximo es ~32–40 canales. Lo que más aprieta es el límite de **pesos** (no los MACs: sobran),
 así que no hay lugar para muchos bloques de 64 canales.
-
-Pasos:
-1. **[hecho]** Entorno, baseline reproducido, herramientas, candidatas medidas.
-2. **[hecho]** Screening: las 6 candidatas a 60 épocas sin KD, ordenadas por val.
-3. **[hecho]** Las 2 mejores a 200 épocas, sin KD y con KD del baseline.
-4. **[hecho]** `medir.py` sobre esos `.onnx` → accuracy int8 oficial.
-5. **[hecho]** Ganador copiado a `entrega/bronce.onnx`.
 
 ### Screening (60 épocas, sin KD, accuracy float en val)
 
@@ -155,7 +205,7 @@ Todas cumplen Bronce. JSON de cada evaluación en [resultados/](resultados/) y l
 
 Observaciones:
 - 200 épocas en vez de 60 suman 1,5–3 puntos; KD desde el baseline (T=4, alpha=0,9) suma ~2 puntos más en val.
-- La cuantización int8 cuesta 0,5–2,2 puntos: por ahora no hace falta ReLU6/QAT.
+- La cuantización int8 cuesta 0,5–2,2 puntos: no hizo falta ReLU6 ni QAT.
   En el modelo chico con KD la caída es la mayor (2,2): la ganancia de KD se achica en int8 (+0,4 en vez de +2).
 - El `.espdl` con pesos entrenados pesa 0,5–1,5 KB más que lo que estima `explorar.py` con pesos aleatorios:
   dejar ~3 KB de margen al diseñar.
@@ -172,7 +222,7 @@ python entrenar.py b_mix_32x3_ir64x3 --nombre b_mix_32x3_ir64x3_e200_kd --epocas
 uv run python medir.py entrega/bronce.onnx
 ```
 
-## 6b. Plata: estado y plan
+## 7. Plata
 
 Límites: ≤ 128 KB, ≤ 24 KB de pico, ≤ 8 M MACs, ≥ 62 % int8 (≥ 63 % para que además cumpla Bronce y compita,
 con un score mucho menor que el del modelo de Bronce).
@@ -185,7 +235,7 @@ De Bronce a Plata:
 - El overhead real del `.espdl` en estas redes es ~1,4 KB por capa (no 1,8): hay algo más de margen.
 - A 8×8 con 64 canales el pico permite expansión 2 como mucho (con 3 serían 28 KB); con 48 canales, expansión 3.
 
-Candidatas (`explorar.py --espdl`; todas cumplen memoria y cómputo de Plata, falta la accuracy):
+Candidatas (`explorar.py --espdl`, antes de entrenar; todas cumplen memoria y cómputo de Plata):
 
 | Arquitectura | Idea | Params | Capas | MACs | Pico | `.espdl` | Score |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -221,8 +271,8 @@ Evaluación oficial (`medir.py`) de las tres más interesantes del screening, an
   no compiten: eso queda para los entrenamientos largos.
 - **Val sobreestima al test en ~0,6–1,5 puntos** en float (en Bronce pasó lo mismo): para estimar si un modelo llega
   al mínimo, descontar eso más la caída de int8.
-- **La de expansión 3 pierde más en int8** (−1,64 contra −0,67 de las de expansión 2). Hay que vigilarlo en
-  `p_d24x3_ir48t3x5` (segunda ronda), que también usa expansión 3.
+- **La de expansión 3 pierde más en int8** (−1,64 contra −0,67 de las de expansión 2). Eso se tuvo en cuenta
+  con `p_d24x3_ir48t3x5` (segunda ronda), que también usa expansión 3.
 
 Todas pasan 62 % en val con sólo 60 épocas (en Bronce, 200 épocas + KD sumaron 3–5 puntos más), así que
 el nivel parece alcanzable con cualquiera. Pero el ranking no sigue a la cantidad de parámetros: la tercera
@@ -282,8 +332,8 @@ Resultado de la segunda ronda (60 épocas, sin KD, val float), junto a su refere
 - **El ancho a 8×8 también importa**: con 56 canales y 6 bloques se pierden 0,8 puntos frente a 64 canales y
   5 bloques, con el mismo peso. Pasar de 64 a 56 canales le quita capacidad a cada bloque, y el bloque extra no
   alcanza a compensarlo. `p_d32x2_ir64t2x5` sigue siendo la mejor en val.
-- `p_d24x3_ir48t3x5` usa expansión 3, y su hermana de la primera ronda perdió 1,64 puntos en int8. Antes de
-  entrenarla a 200 épocas conviene medirla con `medir.py`: el score más bajo sólo sirve si llega a 63 % en int8.
+- `p_d24x3_ir48t3x5` usa expansión 3, y su hermana de la primera ronda perdió 1,64 puntos en int8. Por eso se
+  midió con `medir.py` antes de entrenarla a 200 épocas: el score más bajo sólo sirve si llega a 63 % en int8.
 
 Evaluación oficial (`medir.py`):
 
@@ -340,16 +390,7 @@ python entrenar.py p_d24x3_ir48t3x5 --nombre p_d24x3_ir48t3x5_e200_kd --epocas 2
 uv run python medir.py entrega/plata.onnx
 ```
 
-Pasos:
-1. **[hecho]** Barrido, candidatas medidas, screening de las 6.
-2. **[PC]** `medir.py` sobre las mejores del screening: en Bronce, KD casi no se trasladó a int8 en el modelo chico.
-3. **[hecho]** Screening de la segunda ronda.
-4. **[hecho]** `medir.py` sobre `scr_p_d24x3_ir48t3x5` (61,93 % int8).
-5. **[hecho]** `p_d32x2_ir64t2x5` y `p_d24x3_ir48t3x5` a 200 épocas, con y sin KD, medidas con `medir.py`.
-6. **[hecho]** Elegir (por score entre las que cumplen, con val casi empatada), confirmar con `medir.py` y copiar
-   a `entrega/plata.onnx`.
-
-## 6c. Oro: estado y plan
+## 8. Oro
 
 Límites: ≤ 64 KB (65.536 bytes), ≤ 16 KB de pico, ≤ 2 M MACs, ≥ 52 % int8. Para competir haría falta además
 ≥ 63 % int8 (fila de Bronce), lo que con 64 KB no se espera: el objetivo es cumplir Oro.
@@ -373,7 +414,7 @@ Un bloque a 4×4 cuesta 4 veces menos MACs que el mismo bloque a 8×8. En Plata 
 competía por pesos con un bloque a 8×8. En Oro es la única forma de gastar los pesos que los MACs dejan sin usar,
 así que se prueban las dos familias.
 
-Candidatas (`explorar.py --espdl`; todas cumplen memoria y cómputo de Oro, falta la accuracy):
+Candidatas (`explorar.py --espdl`, antes de entrenar; todas cumplen memoria y cómputo de Oro):
 
 | Arquitectura | Idea | Params | Capas | MACs | Pico | `.espdl` |
 |---|---|---:|---:|---:|---:|---:|
@@ -409,8 +450,8 @@ Descartadas por pesos: dos variantes de 62,1 y 62,6 KB que, con los pesos entren
   con `t1` y le gana por 1,3 puntos a la de 3 bloques con `t2`, con MACs casi iguales.
 - Es la misma conclusión que en Plata, ahora con otra restricción dominante: **profundidad a 8×8 antes que ancho
   o etapas a 4×4**.
-- Margen sobre el 52 %: la mejor tiene 56,10 % en val. Descontando ~1 punto de val a test y la caída int8, todavía
-  falta confirmar con `medir.py`. En Bronce y Plata, 200 épocas con KD sumaron 2–5 puntos.
+- Margen sobre el 52 %: la mejor tiene 56,10 % en val. Descontando ~1 punto de val a test y ~1,5 de int8 quedaba
+  arriba del mínimo, y en Bronce y Plata 200 épocas con KD habían sumado 2–5 puntos.
 
 No se hizo una segunda ronda: en Oro sólo hay que pasar el 52 % (con 64 KB no se llega al 63 % para competir), y
 las dos mejores ya tenían margen. Pasaron directo a 200 épocas, con y sin KD.
@@ -455,14 +496,23 @@ python entrenar.py o_s16_d32_ir72t1x5 --nombre o_s16_d32_ir72t1x5_e200_kd --epoc
 uv run python medir.py entrega/oro.onnx
 ```
 
-Pasos:
-1. **[hecho]** Barrido y candidatas medidas con el `.espdl` real (`resultados/exploracion_oro.json`).
-2. **[hecho]** Screening de las 6 a 60 épocas, sin KD.
-3. **[hecho]** Las 2 mejores a 200 épocas, con y sin KD.
-4. **[hecho]** `medir.py` sobre los screenings y las corridas largas.
-5. **[hecho]** Elegir por val, confirmar con `medir.py` y copiar a `entrega/oro.onnx`.
+## 9. Cómo reproducir todo
 
-## 7. Reglas a no romper
+1. **Entorno** (sección 4): `uv sync --system-certs` desde la raíz del repo.
+2. **Medir arquitecturas sin entrenar**: `uv run python explorar.py --prefijo b_ --espdl` (y `p_`, `o_`).
+   Las salidas están en `resultados/exploracion_{bronce,plata,oro}.json`.
+3. **Entrenar** en Colab con [notebooks/colab_entrenar.ipynb](notebooks/colab_entrenar.ipynb) (GPU T4): la celda de
+   screening entrena `CANDIDATAS` a 60 épocas sin KD, y la de entrenamientos largos entrena `MEJORES` a 200 épocas,
+   con y sin KD. Los comandos exactos de cada modelo entregado están en las secciones 6, 7 y 8 (semilla 0). Cada
+   corrida guarda su configuración en `<nombre>.log.json` (copias en [resultados/entrenamiento/](resultados/entrenamiento/)).
+4. **Medir** cada `.onnx` en la PC: `uv run python medir.py corridas/<nombre>/<nombre>.onnx --json resultados/<nombre>.json`.
+5. **Gráficos** del informe a partir de los JSON:
+
+   ```powershell
+   uv run --system-certs --no-project --with matplotlib python graficos.py
+   ```
+
+## 10. Reglas respetadas
 
 1. El **test no se usa** para entrenar ni elegir modelos: sólo `val` (lo respetan `entrenar.py` y el screening).
 2. Nada de datos ni pesos preentrenados externos (sólo CIFAR-100 y el baseline como teacher).
